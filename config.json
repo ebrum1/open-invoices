@@ -1,0 +1,18 @@
+{
+  "timezone_offset_hours": 6,
+  "timezone_name": "Dhaka time",
+
+  "title": "Invoices not finalized",
+  "currency": "BDT",
+
+  "old_after_days": 7,
+  "age_bands": [
+    {"key": "today",  "label": "Opened today",  "from": 0,  "to": 0},
+    {"key": "d1_7",   "label": "1–7 days",      "from": 1,  "to": 7},
+    {"key": "d8_30",  "label": "8–30 days",     "from": 8,  "to": 30},
+    {"key": "d31_90", "label": "31–90 days",    "from": 31, "to": 90},
+    {"key": "d91",    "label": "Over 90 days",  "from": 91, "to": null}
+  ],
+
+  "keep_days": 400
+}

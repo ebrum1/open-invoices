@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""
+Read the list of open charges from OpenVPMS: Reporting > Work In Progress.
+
+It signs in, opens the list, reads every page and signs out.  It only looks: it opens no invoice and presses nothing that
+saves, prints or sends.  Written against OpenVPMS 2.1.1.
+
+Two traps in that screen, and what the reader does about them:
+  * The list opens sorted by client only.  Invoices of the same client then have no fixed order, so one can be shown on two
+    pages and another on none.  The reader sorts by Date first, which OpenVPMS completes with the record number.
+  * The list opens for one location.  An invoice without a location would be missed, so the reader sets every filter to All.
+Reception works while this runs, so a list can change between two pages.  The reader accepts a list only when two full
+passes in a row agree, with full pages and dates in order.
+
+Environment: OPENVPMS_URL (http(s)://host:port/openvpms), OPENVPMS_USER, OPENVPMS_PASSWORD.
+"""
+from __future__ import annotations
+
+import os
+import re
+import time
+from datetime import date, datetime
+
+COLUMNS = ["Type", "Customer", "Status", "Date", "Amount"]
+DATE_FORMAT = "%d/%m/%Y"
+STEP_SECONDS = 45
+
+# What the page shows, as plain data.  Runs in the page and changes nothing.
+STATE_JS = r"""
+(want) => {
+  const clean = (s) => s.replace(/\s+/g, " ").trim();
+  const shown = (e) => e.getClientRects().length > 0;
+  const holder = (e) => { const h = e && e.closest("div[id]"); return h ? h.id : null; };
+  const lists = [...document.querySelectorAll("table")].filter((t) => shown(t) && t.rows.length
+    && [...t.rows[0].cells].map((c) => clean(c.textContent)).join("|") === want);
+  const list = lists.length === 1 ? lists[0] : null;
+  const heads = list ? [...list.rows[0].cells] : [];
+  const selects = [...document.querySelectorAll("select")].filter(shown);
+  const pager = selects.find((s) => s.options.length && [...s.options].every((o, i) => o.text.trim() === String(i + 1)));
+  const arrow = (name) => holder([...document.querySelectorAll('img[src*="navigation/' + name + '"]')].find(shown));
+  const dateHead = heads.find((c) => clean(c.textContent) === "Date");
+  return {
+    title: [...document.querySelectorAll("span")].some((e) => clean(e.textContent) === "Reporting - Work In Progress"),
+    lists: lists.length,
+    empty: !lists.length && /No results to display/i.test(document.body.innerText),
+    sorted: heads.filter((c) => c.querySelector('img[id$="_icon"]')).map((c) => clean(c.textContent)).join(),
+    page: pager ? pager.selectedIndex + 1 : 1,
+    pages: pager ? pager.options.length : 1,
+    filters: selects.filter((s) => s.options[0].text.trim() === "All" && s.selectedIndex !== 0).map((s) => s.id),
+    limitedDates: [...document.querySelectorAll('input[type="text"]')].filter((i) => shown(i) && !i.readOnly && !i.disabled
+      && /^[A-Z][a-z]{2} \d{1,2}, \d{4}$/.test(i.value)).length > 0,
+    dateHead: dateHead ? (dateHead.querySelector("[id]") || dateHead).id : null,
+    next: arrow("next"), first: arrow("first"),
+    rows: list ? [...list.rows].slice(1).map((r) => [...r.cells].map((c) => clean(c.textContent))) : [],
+  };
+}
+"""
+
+
+class ReadError(Exception):
+    """Something the owner can act on.  Never carries an address, a name or a figure: the run log may be public."""
+
+
+# --------------------------------------------------------------------------- from text to values
+
+def parse_day(text: str) -> date:
+    try:
+        return datetime.strptime(text, DATE_FORMAT).date()
+    except ValueError:
+        raise ReadError("A date in the list is not day/month/year, so the date format of OpenVPMS may have changed.") from None
+
+
+def parse_amount(text: str) -> float:
+    s = text.strip()
+    negative = s.startswith("(") or "-" in s
+    digits = re.sub(r"[^\d.,]", "", s).replace(",", "")
+    if not re.fullmatch(r"\d+(\.\d+)?", digits):
+        raise ReadError("An amount in the list could not be read.")
+    return -float(digits) if negative else float(digits)
+
+
+def to_row(cells: list[str]) -> dict:
+    if len(cells) != len(COLUMNS):
+        raise ReadError("A line of the list does not have the five expected columns.")
+    kind, customer, status, day, amount = cells
+    return {"type": kind, "customer": customer, "status": status, "day": parse_day(day), "amount": parse_amount(amount)}
+
+
+# --------------------------------------------------------------------------- moving through the screens
+
+def state_of(page) -> dict:
+    return page.evaluate(STATE_JS, "|".join(COLUMNS))
+
+
+def settle(page, ready, what: str) -> dict:
+    """Wait until the page shows what was asked for, twice in a row, and return it."""
+    deadline, last = time.monotonic() + STEP_SECONDS, None
+    while time.monotonic() < deadline:
+        now = state_of(page)
+        if ready(now):
+            if now == last:
+                return now
+            last = now
+        else:
+            last = None
+        page.wait_for_timeout(200)
+    raise ReadError(f"OpenVPMS did not show {what} in time.")
+
+
+def press(page, element_id: str | None, what: str) -> None:
+    if not element_id:
+        raise ReadError(f"The control for {what} was not found, so the screen may have changed.")
+    page.locator(f'[id="{element_id}"]').click()
+
+
+def sign_in(page, base: str, user: str, password: str) -> None:
+    page.goto(f"{base}/login", wait_until="domcontentloaded")
+    page.fill('input[name="username"]', user)
+    page.fill('input[name="password"]', password)
+    page.click('input[type="submit"]')
+    try:
+        page.wait_for_function("() => location.search.includes('status=error') || /Logout/.test(document.body.innerText)",
+                               timeout=STEP_SECONDS * 1000)
+    except Exception:
+        raise ReadError("OpenVPMS did not open after the sign-in.") from None
+    if "status=error" in page.url:
+        raise ReadError("OpenVPMS refused the sign-in.  Check the secrets OPENVPMS_USER and OPENVPMS_PASSWORD.")
+
+
+def open_list(page) -> None:
+    for name in ("Reporting", "Work In Progress"):
+        try:
+            page.get_by_text(name, exact=True).first.click(timeout=STEP_SECONDS * 1000)
+        except Exception:
+            raise ReadError(f"'{name}' is not in the menu.  The account may not be allowed to see it.") from None
+    now = settle(page, lambda s: s["title"] and (s["lists"] == 1 or s["empty"]), "the Work In Progress list")
+    for _ in range(4):
+        if not now["filters"]:
+            break
+        chosen = now["filters"][0]
+        page.locator(f'[id="{chosen}"]').select_option(label="All")
+        now = settle(page, lambda s: chosen not in s["filters"] and (s["lists"] == 1 or s["empty"]), "the list for all locations")
+        page.wait_for_timeout(1500)              # the list is fetched again after the filter changes
+        now = settle(page, lambda s: s["lists"] == 1 or s["empty"], "the list for all locations")
+    if now["filters"] or now["limitedDates"]:
+        raise ReadError("The filters could not all be set to 'All', so the list would be incomplete.")
+    if not now["empty"] and now["sorted"] != "Date":
+        press(page, now["dateHead"], "sorting by date")
+        settle(page, lambda s: s["sorted"] == "Date", "the list sorted by date")
+
+
+def one_pass(page) -> list[list[str]] | None:
+    """Every line of the list, from page 1 to the last; None if the list changed on the way."""
+    now = settle(page, lambda s: s["lists"] == 1 or s["empty"], "the list")
+    if now["empty"]:
+        return []
+    if now["page"] != 1:
+        press(page, now["first"], "the first page")
+        now = settle(page, lambda s: s["page"] == 1, "the first page")
+    pages, size, rows = now["pages"], len(now["rows"]), list(now["rows"])
+    for n in range(2, pages + 1):
+        press(page, now["next"], "the next page")
+        now = settle(page, lambda s: s["page"] == n or s["pages"] != pages, "the next page")
+        if now["pages"] != pages or (n < pages and len(now["rows"]) != size):
+            return None
+        rows += now["rows"]
+    days = [parse_day(r[3]) for r in rows]
+    return rows if days in (sorted(days), sorted(days, reverse=True)) else None
+
+
+def read_list(page) -> list[list[str]]:
+    before = None
+    for _ in range(6):
+        rows = one_pass(page)
+        if rows is not None and rows == before:
+            return rows
+        before = rows
+    raise ReadError("The list kept changing while it was being read.")
+
+
+def read_open_charges() -> list[dict]:
+    from playwright.sync_api import Error as PlaywrightError, sync_playwright
+    env = {k: os.environ.get(k, "").strip() for k in ("OPENVPMS_URL", "OPENVPMS_USER", "OPENVPMS_PASSWORD")}
+    missing = [k for k, v in env.items() if not v]
+    if missing:
+        raise ReadError(f"Not set: {', '.join(missing)} (Settings > Secrets and variables > Actions).")
+    base = re.sub(r"/(login|app(/\d+)?)?/*$", "", env["OPENVPMS_URL"])
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel=os.environ.get("BROWSER_CHANNEL") or None, headless=True)
+        try:
+            page = browser.new_context(viewport={"width": 1400, "height": 1000}, timezone_id="Asia/Dhaka").new_page()
+            page.set_default_timeout(STEP_SECONDS * 1000)
+            try:
+                sign_in(page, base, env["OPENVPMS_USER"], env["OPENVPMS_PASSWORD"])
+                try:
+                    open_list(page)
+                    return [to_row(r) for r in read_list(page)]
+                finally:
+                    try:
+                        page.goto(f"{base}/logout", wait_until="commit", timeout=15000)
+                    except PlaywrightError:
+                        pass                     # the server ends an idle session by itself
+            except PlaywrightError as e:
+                first = str(e).splitlines()[0]
+                kind = "could not be reached" if "net::" in first else "did not answer as expected"
+                raise ReadError(f"OpenVPMS {kind}.") from None
+        finally:
+            browser.close()

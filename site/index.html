@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Team dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231F3A5F'/%3E%3Crect x='7' y='8' width='18' height='3' rx='1.5' fill='%23fff'/%3E%3Crect x='7' y='14.5' width='13' height='3' rx='1.5' fill='%23fff'/%3E%3Crect x='7' y='21' width='8' height='3' rx='1.5' fill='%23E7A06A'/%3E%3C/svg%3E">
+<style>
+  /* Navy and paper, Arial, navy table heads with banded rows.  Blue = all open invoices; orange = the old ones, everywhere.
+     Both pairs were checked for color-blind separation and contrast on their own surface. */
+  :root {
+    color-scheme: light;
+    --page: #F4F6F9; --surface: #FFFFFF; --band: #F3F6FA; --head: #1F3A5F; --head-ink: #FFFFFF;
+    --ink: #17212E; --ink-2: #46536A; --ink-3: #647189; --line: #DFE4EB; --axis: #B9C2CF;
+    --all: #2E5B9A; --old: #C8641B; --track: #E7ECF3;
+    --warn-bg: #FBF1DC; --warn-ink: #6B4B00; --focus: #3284D0; --btn: #1F3A5F; --btn-ink: #FFFFFF;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0F1722; --surface: #162130; --band: #1B2839; --head: #24405F; --head-ink: #F2F5F9;
+      --ink: #EEF2F7; --ink-2: #B0BCCB; --ink-3: #93A0B2; --line: #27364A; --axis: #43546B;
+      --all: #6FA0DC; --old: #D4762C; --track: #22324A;
+      --warn-bg: #2E2A18; --warn-ink: #E5B65C; --focus: #6FA8E0; --btn: #DCE6F2; --btn-ink: #14202E;
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 Arial, "Liberation Sans", Helvetica, sans-serif; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 16px; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+  header { padding: 32px 0 20px; }
+  .clinic { margin: 0 0 6px; font-size: 14px; color: var(--ink-2); }
+  h1 { margin: 0; font-size: clamp(26px, 4vw, 34px); line-height: 1.15; letter-spacing: -0.01em; }
+  h2 { margin: 0 0 4px; font-size: 19px; line-height: 1.3; }
+  .updated { margin: 10px 0 0; font-size: 14px; color: var(--ink-2); }
+  .sub { margin: 0 0 14px; font-size: 14px; color: var(--ink-2); max-width: 76ch; }
+  .banner { margin: 14px 0 0; padding: 11px 14px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-ink); font-size: 15px; }
+  main { display: grid; gap: 16px; padding-bottom: 28px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px 18px; min-width: 0; }
+  @media (min-width: 720px) { .wrap { padding: 0 28px; } .card { padding: 24px 26px; } }
+
+  .gate { max-width: 440px; margin-bottom: 40px; }
+  .gate p { margin: 0 0 14px; color: var(--ink-2); font-size: 15px; }
+  .gate label { font-size: 14px; }
+  .gate input[type="password"] { display: block; width: 100%; height: 44px; margin-top: 6px; padding: 8px 12px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; }
+  .gate .row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-top: 14px; }
+  .gate .err { min-height: 1.5em; margin: 10px 0 0; font-size: 14px; color: var(--warn-ink); }
+  button { font: inherit; cursor: pointer; }
+  .pri { min-width: 110px; padding: 10px 20px; border: 0; border-radius: 8px; background: var(--btn); color: var(--btn-ink); font-weight: 700; }
+  .pri:disabled { opacity: 0.6; cursor: progress; }
+  .btn, .chip { padding: 7px 13px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 14px; }
+  .chip { border-radius: 999px; }
+  .chip[aria-pressed="true"] { background: var(--btn); border-color: var(--btn); color: var(--btn-ink); }
+  .link { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+
+  .hero { display: grid; gap: 22px; }
+  @media (min-width: 860px) { .hero { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr); gap: 36px; align-items: end; } }
+  .hero-num { font-size: 72px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+  .hero-what { margin-top: 6px; font-size: 18px; }
+  .hero-change { margin-top: 6px; font-size: 14px; color: var(--ink-2); }
+  .tiles { display: grid; gap: 14px 22px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .tile { border-top: 2px solid var(--line); padding-top: 10px; min-width: 0; }
+  .tile.old { border-top-color: var(--old); }
+  .tile .k { font-size: 14px; color: var(--ink-2); }
+  .tile .v { margin-top: 2px; font-size: 25px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+  .tile .s { font-size: 13px; color: var(--ink-2); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 8px; font-size: 14px; color: var(--ink-2); }
+  .legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 7px; border-radius: 2px; vertical-align: middle; background: var(--c); }
+  .legend.fill span::before { width: 10px; height: 10px; }
+  .plot { position: relative; }
+  .plot svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+  .tick { font: 12px Arial, "Liberation Sans", sans-serif; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .end { font: 700 13px Arial, "Liberation Sans", sans-serif; fill: var(--ink); }
+  .tip { position: absolute; z-index: 2; pointer-events: none; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14); font-size: 13px; line-height: 1.45; white-space: nowrap; opacity: 0; }
+  .tip.show { opacity: 1; }
+  .tip b { font-size: 15px; }
+  .tip i { display: inline-block; width: 12px; height: 3px; margin-right: 6px; border-radius: 2px; vertical-align: middle; background: var(--c); }
+  .empty { padding: 22px 16px; border-radius: 8px; background: var(--band); color: var(--ink-2); font-size: 15px; }
+  .say { margin: 14px 0 0; font-size: 15px; max-width: 78ch; }
+  details { margin-top: 14px; font-size: 14px; }
+  summary { cursor: pointer; color: var(--ink-2); }
+  details .scroll { margin-top: 10px; }
+
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th { padding: 8px 10px; background: var(--head); color: var(--head-ink); font-size: 13px; text-align: left; }
+  td { padding: 8px 10px; }
+  td:first-child { white-space: nowrap; }
+  tbody tr:nth-child(even) td { background: var(--band); }
+  tfoot td { border-top: 1px solid var(--axis); font-weight: 700; }
+  .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bar { width: 34%; }
+  .bar div { height: 12px; min-width: 0; border-radius: 0 4px 4px 0; background: var(--c); }
+  @media (max-width: 560px) { th, td { padding: 8px 6px; } .bar { width: 18%; } table { font-size: 14px; } }
+
+  .limits { margin: 0; padding: 0; list-style: none; }
+  .limits li { padding: 11px 0; border-top: 1px solid var(--line); font-size: 15px; max-width: 84ch; }
+  .limits li:first-child { border-top: 0; padding-top: 4px; }
+  footer { padding: 0 0 36px; font-size: 13px; color: var(--ink-2); }
+  footer p { margin: 0 0 8px; }
+  @media print { .controls, details, footer, .btn { display: none !important; } .card { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="clinic" id="clinic" hidden></p>
+    <h1 id="title">Team dashboard</h1>
+    <p class="updated" id="updated" hidden></p>
+    <p class="banner" id="demo" hidden>Made-up figures, to show the layout.&nbsp; They are not the clinic's.</p>
+    <p class="banner" id="stale" role="status" hidden></p>
+    <noscript><p class="banner">This page needs JavaScript to open the figures.</p></noscript>
+  </header>
+
+  <section class="card gate" id="gate">
+    <h2>Enter the team password</h2>
+    <p>The figures are encrypted.&nbsp; They open in your browser, and the password never leaves this device.</p>
+    <form id="gate-form">
+      <input type="text" name="username" value="team-dashboard" autocomplete="username" hidden>
+      <label for="pw">Password<input id="pw" type="password" autocomplete="current-password" required></label>
+      <div class="row">
+        <label><input type="checkbox" id="remember"> Remember on this device</label>
+        <button class="pri" id="open" type="submit">Open</button>
+      </div>
+      <p class="err" id="err" role="alert"></p>
+    </form>
+  </section>
+
+  <main id="app" hidden>
+    <section class="card hero" aria-label="Headline">
+      <div>
+        <div class="hero-num" id="h-num"></div>
+        <div class="hero-what" id="h-what"></div>
+        <div class="hero-change" id="h-change"></div>
+      </div>
+      <div class="tiles" id="tiles"></div>
+    </section>
+
+    <section class="card">
+      <h2>Is the number falling?</h2>
+      <p class="sub">Open invoices at the last reading of each day.</p>
+      <div class="controls" id="ranges" role="group" aria-label="Period"></div>
+      <div class="legend" id="t-legend"><span style="--c:var(--all)">All open invoices</span><span style="--c:var(--old)" id="t-old"></span></div>
+      <div class="plot" id="plot"></div>
+      <p class="say" id="flow"></p>
+      <details id="t-table"><summary>Show the daily figures as a table</summary><div class="scroll"></div></details>
+    </section>
+
+    <section class="card">
+      <h2>How long have they been open?</h2>
+      <p class="sub">Counted from the date on the invoice, which is the day it was started.</p>
+      <div class="legend fill"><span style="--c:var(--all)" id="b-new"></span><span style="--c:var(--old)" id="b-old"></span></div>
+      <div class="scroll"><table id="bands"></table></div>
+      <p class="say" id="status-say"></p>
+    </section>
+
+    <section class="card">
+      <h2>Which ones to start with</h2>
+      <p class="sub">No client names here.&nbsp; To find an invoice, open Reporting, Work In Progress in OpenVPMS, press the word Date above the list, and match the date and the amount.&nbsp; OpenVPMS puts a $ sign before amounts that are in taka.</p>
+      <div class="controls" role="group" aria-label="Order">
+        <button type="button" class="chip" data-order="old">Oldest first</button>
+        <button type="button" class="chip" data-order="big">Largest first</button>
+      </div>
+      <div class="scroll"><table id="list"></table></div>
+      <p class="say" id="more"></p>
+      <p class="say" id="who"></p>
+    </section>
+
+    <section class="card">
+      <h2>What this page does not claim</h2>
+      <ul class="limits" id="limits"></ul>
+      <p style="margin:14px 0 0"><button type="button" class="btn" id="csv">Download the daily figures (CSV)</button></p>
+    </section>
+  </main>
+
+  <footer>
+    <p id="foot" hidden></p>
+    <p id="foot-forget" hidden><button type="button" class="link" id="forget">Forget the password on this device</button></p>
+  </footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const STORE = "team-dashboard.pw";
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const n0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+  const exact = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });   // as OpenVPMS writes it, to match by eye
+  const plural = (k, one, many) => `${n0.format(k)} ${k === 1 ? one : many}`;
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
+  const two = (x) => String(x).replace(/([.?!])  (?=\S)/g, "$1\u00a0 ");           // keep the second space after a sentence
+  function el(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === "text") e.textContent = two(v);
+      else if (k === "onclick") e.addEventListener("click", v);
+      else e.setAttribute(k, v);
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : two(kid));
+    return e;
+  }
+  const svg = (tag, attrs, text) => {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  // Days travel as "2026-12-30" and are never shifted between time zones.
+  const dayNo = (k) => Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 864e5;
+  const day = (k, year = true) => `${+k.slice(8, 10)} ${MON[+k.slice(5, 7) - 1]}${year ? ` ${k.slice(0, 4)}` : ""}`;
+
+  let D = null, N = null;
+  const S = { order: "old", all: false, range: 0 };
+
+  async function decrypt(buf, pw) {
+    const u = new Uint8Array(buf);
+    if (new TextDecoder().decode(u.slice(0, 6)) !== "OPINV1") throw new Error("this is not the dashboard's data file");
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: u.slice(6, 22), iterations: 200000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: u.slice(22, 34) }, key, u.slice(34))));
+  }
+
+  async function open(pw, remember, quiet) {
+    const btn = $("open"), err = $("err");
+    err.textContent = ""; btn.disabled = true; btn.textContent = "Opening…";
+    try {
+      if (!window.crypto || !crypto.subtle) throw new Error("this browser cannot decrypt the figures; please use a current one");
+      const res = await fetch(`data/status.json.enc?t=${Math.floor(Date.now() / 60000)}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(res.status === 404 ? "nothing has been published yet" : `the figures did not load (HTTP ${res.status})`);
+      D = await decrypt(await res.arrayBuffer(), pw);
+      if (remember) { try { localStorage.setItem(STORE, pw); } catch (e) {} }
+      $("foot-forget").hidden = !remember && !quiet;
+      show();
+    } catch (e) {
+      if (e && e.name === "OperationError") {
+        err.textContent = quiet ? "The saved password no longer opens the figures.  Please enter the current one." : "That password did not open the figures.";
+        try { localStorage.removeItem(STORE); } catch (x) {}
+      } else err.textContent = `Could not open the figures: ${e.message}.`;
+      $("pw").focus();
+    }
+    btn.disabled = false; btn.textContent = "Open";
+  }
+
+  // ------------------------------------------------------------------------------------------------ the page
+  const cfg = () => D.settings;
+  const money = (v) => `${cfg().currency} ${n0.format(v)}`;
+  const oldName = () => `Older than ${cfg().old_after_days} days`;
+  const isOld = (k) => dayNo(D.today) - dayNo(k) > cfg().old_after_days;
+  const closing = (back) => { const at = dayNo(D.today) - back; return D.daily.filter((d) => dayNo(d.day) <= at).pop(); };
+
+  function show() {
+    N = D.now;
+    $("gate").hidden = true; $("app").hidden = false;
+    document.title = cfg().title; $("title").textContent = cfg().title;
+    $("clinic").textContent = cfg().clinic || ""; $("clinic").hidden = !cfg().clinic;
+    const at = new Date(new Date(D.generated_at).getTime() + cfg().timezone_offset_hours * 36e5).toISOString();
+    $("updated").textContent = `Updated ${day(at)}, ${at.slice(11, 16)} ${cfg().timezone_name}`; $("updated").hidden = false;
+    $("demo").hidden = !D.demo;
+    if (!D.demo && Date.now() - new Date(D.generated_at) > 12 * 36e5) {
+      $("stale").textContent = two("These figures are more than 12 hours old.  The automatic update may have stopped.");
+      $("stale").hidden = false;
+    }
+    headline(); trend(); bands(); list(); limits();
+    $("foot").textContent = two("Read from OpenVPMS, Reporting, Work In Progress.  The page shows counts, dates and amounts, and no names."); $("foot").hidden = false;
+  }
+
+  function headline() {
+    $("h-num").textContent = n0.format(N.open);
+    $("h-what").textContent = N.open === 1 ? "invoice is not finalized" : "invoices are not finalized";
+    const diff = (then, when) => { const d = N.open - then.open; return d ? `${n0.format(Math.abs(d))} ${d < 0 ? "fewer" : "more"} than ${when}` : `the same as ${when}`; };
+    const y = closing(1), w = closing(7), parts = [];
+    if (y) parts.push(diff(y, dayNo(D.today) - dayNo(y.day) === 1 ? "at the end of yesterday" : `on ${day(y.day, false)}`));
+    if (w && w !== y) parts.push(diff(w, "a week ago"));
+    $("h-change").textContent = parts.length ? `That is ${parts.join(", and ")}.` : `Counting began on ${day(D.since)}, so there is nothing to compare with yet.`;
+    const tile = (k, v, s, cls) => el("div", { class: `tile ${cls || ""}` }, el("div", { class: "k", text: k }), el("div", { class: "v", text: v }), el("div", { class: "s", text: s || "" }));
+    const t = $("tiles"); t.textContent = "";
+    t.append(
+      tile(oldName(), n0.format(N.old), N.open ? `${pct(N.old, N.open)}% of the invoices, ${pct(N.old_value, N.value)}% of the amount` : "", "old"),
+      tile("Charged on them so far", money(N.value), N.old_value ? `${money(N.old_value)} on the old ones` : ""),
+      tile("Oldest", N.oldest ? day(N.oldest) : "None", N.oldest ? `open for ${plural(dayNo(D.today) - dayNo(N.oldest), "day", "days")}` : ""));
+  }
+
+  function trend() {
+    $("t-old").textContent = oldName();
+    const last = D.daily[D.daily.length - 1];
+    const week = D.daily.filter((d) => dayNo(D.today) - dayNo(d.day) < 7 && !d.first);
+    const sum = (k) => week.reduce((a, d) => a + d[k], 0);
+    $("flow").textContent = !week.length ? "" : two(week.length === 1
+      ? `Since the reading before today's first one, ${plural(last.opened, "invoice was", "invoices were")} opened and ${plural(last.cleared, "invoice", "invoices")} left the list.`
+      : `Over the last ${week.length} days, ${plural(sum("opened"), "invoice was", "invoices were")} opened and stayed open, and ${plural(sum("cleared"), "invoice", "invoices")} left the list.`);
+    const box = $("t-table").querySelector("div"); box.textContent = "";
+    box.append(el("table", null,
+      el("thead", null, el("tr", null, ["Day", "Open", oldName(), "Opened", "Left the list", `Charged (${cfg().currency})`].map((h, i) => el("th", { class: i ? "n" : "", scope: "col", text: h })))),
+      el("tbody", null, D.daily.slice().reverse().map((d) => el("tr", null, el("td", { text: day(d.day) }),
+        [d.open, d.old, d.first ? "–" : d.opened, d.first ? "–" : d.cleared].map((v) => el("td", { class: "n", text: typeof v === "number" ? n0.format(v) : v })), el("td", { class: "n", text: n0.format(d.value) }))))));
+    const spans = [[30, "Last 30 days"], [90, "Last 90 days"], [0, "All"]], days = D.daily.length, r = $("ranges");
+    r.textContent = ""; r.hidden = days <= 30;
+    for (const [k, name] of spans) if (!k || days > k) r.append(el("button", { type: "button", class: "chip", "aria-pressed": String(S.range === k), text: name, onclick: () => { S.range = k; trend(); } }));
+    draw(S.range ? D.daily.filter((d) => dayNo(D.today) - dayNo(d.day) < S.range) : D.daily);
+  }
+
+  function niceMax(v) {
+    if (v <= 5) return 5;
+    const p = 10 ** Math.floor(Math.log10(v)), m = v / p;
+    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 4 ? 4 : m <= 5 ? 5 : m <= 8 ? 8 : 10) * p;
+  }
+
+  function draw(P) {
+    const box = $("plot"); box.textContent = "";
+    $("t-legend").hidden = P.length < 2;
+    if (P.length < 2) { box.append(el("div", { class: "empty", text: `The first reading was on ${day(D.since)}.  The line appears after the second day, one point for each day.` })); return; }
+    const W = Math.max(290, box.clientWidth || 640), H = W < 520 ? 220 : 270, m = { l: 34, r: 40, t: 14, b: 28 };
+    const x0 = dayNo(P[0].day), x1 = dayNo(P[P.length - 1].day), top = niceMax(Math.max(...P.map((d) => d.open)));
+    const x = (d) => m.l + ((dayNo(d.day) - x0) / (x1 - x0)) * (W - m.l - m.r), y = (v) => H - m.b - (v / top) * (H - m.t - m.b);
+    const a = P[0], z = P[P.length - 1];
+    const g = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0", "aria-label": `Line chart.  Open invoices went from ${a.open} on ${day(a.day)} to ${z.open} on ${day(z.day)}; ${oldName().toLowerCase()}, from ${a.old} to ${z.old}.  The arrow keys read each day.` });
+    for (let i = 0; i <= 4; i++) {
+      const v = (top * i) / 4, yy = y(v);
+      if (top < 8 && v % 1) continue;
+      g.append(svg("line", { x1: m.l, x2: W - m.r, y1: yy, y2: yy, "stroke-width": 1, "shape-rendering": "crispEdges", style: `stroke:var(${i ? "--line" : "--axis"})` }), svg("text", { x: m.l - 8, y: yy + 4, "text-anchor": "end", class: "tick" }, n0.format(v)));
+    }
+    const ticks = Math.min(P.length, Math.max(2, Math.floor((W - m.l - m.r) / 90)));
+    for (let i = 0; i < ticks; i++) {
+      const d = P[Math.round((i * (P.length - 1)) / (ticks - 1))];
+      g.append(svg("text", { x: x(d), y: H - 8, "text-anchor": i === 0 ? "start" : "middle", class: "tick" }, day(d.day, false)));
+    }
+    for (const [k, c] of [["open", "--all"], ["old", "--old"]]) {
+      g.append(svg("polyline", { points: P.map((d) => `${x(d).toFixed(1)},${y(d[k]).toFixed(1)}`).join(" "), fill: "none", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", style: `stroke:var(${c})` }),
+        svg("circle", { cx: x(z), cy: y(z[k]), r: 4.5, "stroke-width": 2, style: `fill:var(${c});stroke:var(--surface)` }));
+    }
+    g.append(svg("text", { x: x(z) + 9, y: y(z.open) + 4, class: "end" }, n0.format(z.open)));
+    if (y(z.old) - y(z.open) >= 15) g.append(svg("text", { x: x(z) + 9, y: y(z.old) + 4, class: "end" }, n0.format(z.old)));
+    const hair = svg("line", { y1: m.t, y2: H - m.b, "stroke-width": 1, visibility: "hidden", style: "stroke:var(--axis)" });
+    const hit = svg("rect", { x: 0, y: 0, width: W, height: H, fill: "transparent" });
+    g.append(hair, hit);
+    const tip = el("div", { class: "tip" }); box.append(g, tip);
+    let at = -1;
+    const line = (c, v, what) => el("div", null, el("i", { style: `--c:var(${c})` }), el("b", { text: n0.format(v) }), ` ${what}`);
+    const point = (i) => {
+      at = Math.max(0, Math.min(P.length - 1, i));
+      const d = P[at], k = box.clientWidth / W;
+      hair.setAttribute("x1", x(d)); hair.setAttribute("x2", x(d)); hair.setAttribute("visibility", "visible");
+      tip.textContent = "";
+      tip.append(el("div", { text: day(d.day) }), line("--all", d.open, "open"), line("--old", d.old, oldName().toLowerCase()), d.first ? "" : el("div", { text: `${n0.format(d.opened)} opened, ${n0.format(d.cleared)} left the list` }));
+      const w = tip.offsetWidth;
+      tip.style.left = `${Math.max(0, Math.min(box.clientWidth - w, x(d) * k + (x(d) * k + w + 14 > box.clientWidth ? -w - 12 : 12)))}px`;
+      tip.style.top = `${m.t}px`; tip.classList.add("show");
+    };
+    const hide = () => { hair.setAttribute("visibility", "hidden"); tip.classList.remove("show"); };
+    hit.addEventListener("pointermove", (e) => {
+      const b = g.getBoundingClientRect(), px = ((e.clientX - b.left) / b.width) * W;
+      let best = 0; P.forEach((d, i) => { if (Math.abs(x(d) - px) < Math.abs(x(P[best]) - px)) best = i; });
+      point(best);
+    });
+    hit.addEventListener("pointerleave", hide);
+    g.addEventListener("focus", () => { if (g.matches(":focus-visible")) point(P.length - 1); });
+    g.addEventListener("blur", hide);
+    g.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); point((at < 0 ? P.length - 1 : at) + (e.key === "ArrowLeft" ? -1 : 1)); }
+      if (e.key === "Escape") hide();
+    });
+  }
+
+  function bands() {
+    $("b-new").textContent = `Up to ${cfg().old_after_days} days`; $("b-old").textContent = oldName();
+    const B = cfg().age_bands, max = Math.max(1, ...B.map((b) => N.by_band[b.key].n)), t = $("bands"); t.textContent = "";
+    t.append(
+      el("thead", null, el("tr", null, el("th", { scope: "col", text: "Open for" }), el("th", { class: "n", scope: "col", text: "Invoices" }), el("th", { class: "bar", "aria-hidden": "true" }), el("th", { class: "n", scope: "col", text: `Charged (${cfg().currency})` }))),
+      el("tbody", null, B.map((b) => { const c = N.by_band[b.key];
+        return el("tr", null, el("td", { text: b.label }), el("td", { class: "n", text: n0.format(c.n) }),
+          el("td", { class: "bar", "aria-hidden": "true" }, el("div", { style: `width:${(100 * c.n) / max}%;--c:var(${b.from > cfg().old_after_days ? "--old" : "--all"})` })), el("td", { class: "n", text: n0.format(c.value) })); })),
+      el("tfoot", null, el("tr", null, el("td", { text: "All" }), el("td", { class: "n", text: n0.format(N.open) }), el("td", { class: "bar" }), el("td", { class: "n", text: n0.format(N.value) }))));
+    const used = D.statuses.filter((s) => N.by_status[s]);
+    $("status-say").textContent = !N.open ? "" : two(used.length === 1
+      ? `All of them are marked ${used[0]}.${used[0] === "In Progress" ? "  Nobody has marked one Completed, so the list cannot show which invoices still need charges and which are only waiting to be finalized." : ""}`
+      : `By status: ${used.map((s) => `${n0.format(N.by_status[s].n)} ${s}`).join(", ")}.${N.by_status.Completed ? `  The ${n0.format(N.by_status.Completed.n)} marked Completed only need finalizing.` : ""}`);
+  }
+
+  function list() {
+    for (const b of document.querySelectorAll("[data-order]")) b.setAttribute("aria-pressed", String(b.dataset.order === S.order));
+    const rows = N.list.slice(), mixed = Object.keys(N.by_status).length > 1;
+    rows.sort(S.order === "big" ? (a, b) => b[1] - a[1] : (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : b[1] - a[1]));
+    const part = S.all ? rows : rows.slice(0, 12), t = $("list"); t.textContent = "";
+    t.append(
+      el("thead", null, el("tr", null, el("th", { scope: "col", text: "Invoice date" }), el("th", { class: "n", scope: "col", text: "Days open" }), mixed ? el("th", { scope: "col", text: "Status" }) : null, el("th", { class: "n", scope: "col", text: `Charged so far (${cfg().currency})` }))),
+      el("tbody", null, part.map(([d, v, s]) => el("tr", null, el("td", { text: day(d) }), el("td", { class: "n", text: n0.format(dayNo(D.today) - dayNo(d)) }), mixed ? el("td", { text: s }) : null, el("td", { class: "n", text: exact.format(v) })))));
+    const more = $("more"); more.textContent = "";
+    if (rows.length > 12) more.append(el("button", { type: "button", class: "btn", text: S.all ? "Show only the first 12" : `Show all ${n0.format(rows.length)}`, onclick: () => { S.all = !S.all; list(); } }));
+    if (!rows.length) more.textContent = "Nothing is open.";
+    const c = N.clients;
+    $("who").textContent = c.n > 5 && N.value ? two(`They belong to ${n0.format(c.n)} clients.  The five clients with the largest open amounts hold ${pct(c.top5_value, N.value)}% of the money${c.most > 2 ? `, and one client has ${n0.format(c.most)} open invoices` : ""}.`) : "";
+  }
+
+  function limits() {
+    const box = $("limits"); box.textContent = "";
+    const other = Object.entries(N.other_open).map(([k, v]) => `${n0.format(v)} ${k.toLowerCase()}`).join(" and ");
+    for (const [head, rest] of [
+      ["An open invoice is not always a late one.", "An animal still in the hospital has an open invoice until it goes home, and the list does not say which animals those are."],
+      ["An invoice that left the list was not always finalized.", "OpenVPMS also lets an open invoice be deleted, and a deleted one leaves the list in the same way."],
+      ["Finalized does not mean paid.", "Finalizing puts the charge on the client's account.  Payments are recorded separately and are not counted here."],
+      ["It does not say who is responsible.", "The list gives no name of who opened or changed an invoice."],
+      ["It misses quick ones.", `An invoice opened and finalized between two readings never appears here.${other ? `  The page also leaves out what is open but is not an invoice: ${other}.` : ""}`],
+    ]) box.append(el("li", null, el("strong", { text: head }), `\u00a0 ${rest}`));
+  }
+
+  function csv() {
+    const rows = [["day", "open", `older_than_${cfg().old_after_days}_days`, "opened", "left_the_list", `charged_${cfg().currency}`], ...D.daily.map((d) => [d.day, d.open, d.old, d.first ? "" : d.opened, d.first ? "" : d.cleared, d.value])];
+    const a = el("a", { href: URL.createObjectURL(new Blob([rows.map((r) => r.join(",")).join("\r\n")], { type: "text/csv" })), download: `open-invoices-${D.today}.csv` });
+    document.body.append(a); a.click(); a.remove();
+  }
+
+  $("gate-form").addEventListener("submit", (e) => { e.preventDefault(); open($("pw").value, $("remember").checked); });
+  $("forget").addEventListener("click", () => { try { localStorage.removeItem(STORE); } catch (e) {} location.reload(); });
+  $("csv").addEventListener("click", csv);
+  for (const b of document.querySelectorAll("[data-order]")) b.addEventListener("click", () => { S.order = b.dataset.order; list(); });
+  let wait; addEventListener("resize", () => { clearTimeout(wait); wait = setTimeout(() => { if (D) trend(); }, 150); });
+
+  function start() { let pw = null; try { pw = localStorage.getItem(STORE); } catch (e) {} if (pw) open(pw, true, true); else $("pw").focus(); }
+  start();
+})();
+</script>
+</body>
+</html>

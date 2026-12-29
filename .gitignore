@@ -1,0 +1,6 @@
+# Written on every run; never committed.
+site/data/
+tests/_out*
+__pycache__/
+*.pyc
+.env

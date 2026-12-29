@@ -62,6 +62,52 @@ class ReadError(Exception):
     """Something the owner can act on.  Never carries an address, a name or a figure: the run log may be public."""
 
 
+# --------------------------------------------------------------------------- what happened, for the log
+
+class Trace:
+    """The conversation with the server, told so that it can stand in a public log: the kind of each request, the answer
+    and the seconds.  Never an address, a user name, a page title or anything a page says."""
+
+    def __init__(self, page):
+        self.start, self.lines, self.waiting = time.monotonic(), [], {}
+        page.on("request", lambda r: self.waiting.__setitem__(r, self.at()))
+        page.on("response", lambda r: self.note(r.request, str(r.status)))
+        page.on("requestfailed", lambda r: self.note(r, "failed " + re.sub(r"[^A-Z_]", "", (r.failure or "").split("net::")[-1])))
+        page.on("dialog", self.dialog)
+
+    def at(self) -> float:
+        return time.monotonic() - self.start
+
+    @staticmethod
+    def kind(request) -> str:
+        path, _, query = request.url.partition("?")
+        service = re.search(r"serviceId=([\w.]+)", query)
+        last = re.sub(r"\d+", "N", path.rstrip("/").rsplit("/", 1)[-1])
+        return f"{request.method} {last}{' ' + service.group(1) if service else ''}{' status=error' if 'status=error' in query else ''}"
+
+    def note(self, request, result: str) -> None:
+        begun = self.waiting.pop(request, None)
+        self.lines.append(f"{self.at():6.1f} s  {self.kind(request)} -> {result}" + (f"  ({self.at() - begun:.1f} s)" if begun is not None else ""))
+
+    def dialog(self, d) -> None:
+        code = re.search(r"HTTP Status (\d+)", d.message)
+        self.lines.append(f"{self.at():6.1f} s  the page showed a message{' about HTTP ' + code.group(1) if code else ''}")
+        d.dismiss()
+
+    def tell(self, page) -> None:
+        print("What happened, without addresses or names:", flush=True)
+        for line in self.lines[-60:]:
+            print("  " + line, flush=True)
+        for request, begun in list(self.waiting.items())[-10:]:
+            print(f"  still waiting after {self.at() - begun:.0f} s: {self.kind(request)}", flush=True)
+        try:
+            print("  the page now: " + page.evaluate("""() => `${document.readyState}, ${document.body ? document.body.innerText.trim().length : 0} characters, `
+              + `sign-in form ${document.querySelector('input[name="password"]') ? 'present' : 'absent'}, last part of the address: `
+              + location.pathname.split('/').pop().replace(/\\d+/g, 'N')"""), flush=True)
+        except Exception:
+            print("  the page now: no answer", flush=True)
+
+
 # --------------------------------------------------------------------------- from text to values
 
 def parse_day(text: str) -> date:
@@ -188,25 +234,28 @@ def read_open_charges() -> list[dict]:
     missing = [k for k, v in env.items() if not v]
     if missing:
         raise ReadError(f"Not set: {', '.join(missing)} (Settings > Secrets and variables > Actions).")
-    base = re.sub(r"/(login|app(/\d+)?)?/*$", "", env["OPENVPMS_URL"])
+    base = re.sub(r"/(login|app(/\d+)?)?/*$", "", env["OPENVPMS_URL"].partition("?")[0])
     with sync_playwright() as p:
         browser = p.chromium.launch(channel=os.environ.get("BROWSER_CHANNEL") or None, headless=True)
         try:
             page = browser.new_context(viewport={"width": 1400, "height": 1000}, locale="en-US", timezone_id="Asia/Dhaka").new_page()
             page.set_default_timeout(STEP_SECONDS * 1000)
+            trace = Trace(page)
             try:
                 sign_in(page, base, env["OPENVPMS_USER"], env["OPENVPMS_PASSWORD"])
-                try:
-                    open_list(page)
-                    return [to_row(r) for r in read_list(page)]
-                finally:
-                    try:
-                        page.goto(f"{base}/logout", wait_until="commit", timeout=15000)
-                    except PlaywrightError:
-                        pass                     # the server ends an idle session by itself
+                open_list(page)
+                return [to_row(r) for r in read_list(page)]
+            except ReadError:
+                trace.tell(page)
+                raise
             except PlaywrightError as e:
-                first = str(e).splitlines()[0]
-                kind = "could not be reached" if "net::" in first else "did not answer as expected"
+                trace.tell(page)
+                kind = "could not be reached" if "net::" in str(e).splitlines()[0] else "did not answer as expected"
                 raise ReadError(f"OpenVPMS {kind}.") from None
+            finally:
+                try:
+                    page.goto(f"{base}/logout", wait_until="commit", timeout=15000)
+                except PlaywrightError:
+                    pass                         # the server ends an idle session by itself
         finally:
             browser.close()

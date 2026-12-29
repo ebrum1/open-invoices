@@ -256,8 +256,8 @@
     const at = new Date(new Date(D.generated_at).getTime() + cfg().timezone_offset_hours * 36e5).toISOString();
     $("updated").textContent = `Updated ${day(at)}, ${at.slice(11, 16)} ${cfg().timezone_name}`; $("updated").hidden = false;
     $("demo").hidden = !D.demo;
-    if (!D.demo && Date.now() - new Date(D.generated_at) > 12 * 36e5) {
-      $("stale").textContent = two("These figures are more than 12 hours old.  The automatic update may have stopped.");
+    if (!D.demo && Date.now() - new Date(D.generated_at) > 26 * 36e5) {
+      $("stale").textContent = two("These figures are more than a day old.  The automatic update may have stopped.");
       $("stale").hidden = false;
     }
     headline(); trend(); bands(); list();

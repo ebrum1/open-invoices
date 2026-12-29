@@ -2,7 +2,7 @@
 
 A one-page, password-protected dashboard of the invoices that are not finalized in a practice's OpenVPMS system.  It shows how many there are, whether the number is falling, how long they have been open and how much is charged on them.
 
-The page updates itself every hour from 08:17 to 22:17, Dhaka time.  Nobody needs to run anything.
+The page updates itself twice a day, at 08:17 and 20:17, Dhaka time.  Nobody needs to run anything.  The evening reading stands as that day's figure in the trend.
 
 ## How it works
 
@@ -21,7 +21,7 @@ Anyone can download the encrypted file and try passwords against it at leisure, 
 
 ## Setup, once
 
-**First, in OpenVPMS**, give the updater an account that can do nothing but look (Administration > Users): not of the user type Administrator, with no roles, and with its own password that nobody else uses.  OpenVPMS asks for rights only to create, save and remove records, so such an account can still open the list.  Sign in with it once and check that **Reporting > Work In Progress** opens.  If the sign-in itself complains, add a role that holds only the three "Preferences" rights.
+**First, in OpenVPMS**, give the updater an account that can do nothing but look (Administration > Users): not of the user type Administrator, and with its own password that nobody else uses.  Give it one role with the four authorities OpenVPMS needs to start at all: **Entity Links Create**, **Entity Links Save**, **Preferences Entity Create** and **Preferences Entity Save** (Administration > Roles).  They cover screen preferences only.  Do not use the Base Role, which allows editing invoices.  Without the four, the sign-in is accepted but the program stays blank.  Sign in with the account once and check that **Reporting > Work In Progress** opens.
 
 **Then, in this repository:**
 
@@ -50,10 +50,11 @@ If the address starts with `http://`, the user name and password cross the inter
 
 ## If the page stops updating
 
-The page says so when its figures are more than 12 hours old, and GitHub emails the owner when a run fails.  The error line of the failed run says what went wrong.
+The page says so when its figures are more than a day old, and GitHub emails the owner when a run fails.  The error line of the failed run says what went wrong.
 
 - **"refused the sign-in"**: the account's password has changed.  Update `OPENVPMS_PASSWORD`.
 - **"could not be reached"**: the server, its internet line or its address.  Try the login page in a browser.
+- **"lacks a right OpenVPMS needs to start"**: the account has lost one of the four authorities above.
 - **"is not in the menu"** or **"came back empty"**: the account has lost its access to the list.
 - **"may have changed"**: OpenVPMS was upgraded and the screen looks different.  `scripts/reader.py` needs an update; it was written against version 2.1.1.
 

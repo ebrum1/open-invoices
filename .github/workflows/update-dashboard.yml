@@ -2,8 +2,8 @@ name: Update dashboard
 
 on:
   schedule:
-    # Hourly from 08:17 to 22:17 Dhaka time (UTC+6).  GitHub reads cron in UTC, and scheduled runs can start some minutes late.
-    - cron: "17 2-16 * * *"
+    # Twice a day, at 08:17 and 20:17 Dhaka time (UTC+6).  GitHub reads cron in UTC, and scheduled runs can start late.
+    - cron: "17 2,14 * * *"
   workflow_dispatch:
     inputs:
       start_new_history:

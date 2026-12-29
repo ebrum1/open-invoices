@@ -26,8 +26,8 @@ document.addEventListener('change', (e) => { if (e.target.dataset.sel) act(e.tar
 
 
 class Clinic:
-    def __init__(self, rows, seed=1, change_after=None):
-        self.rows, self.rng, self.change_after = rows, random.Random(seed), change_after
+    def __init__(self, rows, seed=1, change_after=None, no_rights=False):
+        self.rows, self.rng, self.change_after, self.no_rights = rows, random.Random(seed), change_after, no_rights
         self.sessions, self.logouts, self.queries = {}, 0, 0
 
     def listing(self, s):
@@ -122,6 +122,8 @@ def serve(clinic):
             elif path.startswith("/openvpms/app"):
                 s = self.session()
                 if s is None: return self.send("", 302, [("Location", "/openvpms/login")])
+                if clinic.no_rights:             # the real one shows a blank page and refuses its first request
+                    return self.send("<!DOCTYPE html><body>|||<script>fetch('/openvpms/app/1?serviceId=Echo.Synchronize&active=false', {method: 'POST', body: '{}'})</script>")
                 self.send(f'<!DOCTYPE html><title>OpenVPMS</title><form id="c_root" onsubmit="return false">{clinic.body(s)}</form>{CLIENT}')
             else:
                 self.send("", 404)
@@ -135,6 +137,7 @@ def serve(clinic):
                     clinic.sessions[sid] = {"screen": "customers", "page": 1, "sort": "customer", "clicked": False, "location": 1}
                     return self.send("", 302, [("Location", "/openvpms/app/1"), ("Set-Cookie", f"sid={sid}; Path=/")])
                 return self.send("", 302, [("Location", "/openvpms/login?status=error")])
+            if clinic.no_rights: return self.send("Forbidden", 403)
             s, m = self.session(), json.loads(raw)
             clinic.act(s, m["id"], m.get("value"))
             self.send(clinic.body(s))

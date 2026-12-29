@@ -48,6 +48,15 @@ class Reader(unittest.TestCase):
         self.assertIn("refused the sign-in", str(c.exception))
         self.assertNotIn("127.0.0.1", str(c.exception))
 
+    def test_an_account_without_the_starting_rights_says_so(self):
+        patience, R.STEP_SECONDS = R.STEP_SECONDS, 3
+        try:
+            with self.assertRaises(R.ReadError) as c:
+                self.read(M.Clinic(M.make_rows(5), no_rights=True))
+            self.assertIn("lacks a right", str(c.exception))
+        finally:
+            R.STEP_SECONDS = patience
+
     def test_unreachable_server_says_so_without_the_address(self):
         os.environ.update(OPENVPMS_URL="http://127.0.0.1:9/openvpms", OPENVPMS_USER="u", OPENVPMS_PASSWORD="p")
         with self.assertRaises(R.ReadError) as c:

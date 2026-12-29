@@ -48,6 +48,12 @@ class Reader(unittest.TestCase):
                 self.read(M.Clinic(M.make_rows(5), date_field=text))
             self.assertIn("filters", str(c.exception))
 
+    def test_tries_again_when_the_sign_in_is_lost(self):
+        self.assertEqual(len(self.read(M.Clinic(M.make_rows(5), bounces=2))), 5)
+        with self.assertRaises(R.ReadError) as c:
+            self.read(M.Clinic(M.make_rows(5), bounces=3))
+        self.assertIn("three times", str(c.exception))
+
     def test_wrong_password_says_so_without_the_address(self):
         with self.assertRaises(R.ReadError) as c:
             self.read(M.Clinic([]), password="wrong")

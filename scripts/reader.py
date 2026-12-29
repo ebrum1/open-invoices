@@ -161,20 +161,29 @@ def press(page, element_id: str | None, what: str) -> None:
 
 
 def sign_in(page, base: str, user: str, password: str) -> None:
+    """A sign-in replaces the session.  Anything of the login page that is still loading at that moment carries the old
+    session, and OpenVPMS answers it by throwing the new one away.  So the page must be complete before the form goes off,
+    and a return to the login page is worth another try."""
     refused = []                                 # OpenVPMS answers 403 when the account may not even start the program
     page.on("response", lambda r: refused.append(r.status) if r.status == 403 and "Echo.Synchronize" in r.url else None)
-    page.goto(f"{base}/login", wait_until="domcontentloaded")
-    page.fill('input[name="username"]', user)
-    page.fill('input[name="password"]', password)
-    page.click('input[type="submit"]')
-    try:
-        page.wait_for_function("() => location.search.includes('status=error') || /Logout/.test(document.body.innerText)",
-                               timeout=STEP_SECONDS * 1000)
-    except Exception:
-        raise ReadError("The sign-in was accepted, but the account lacks a right OpenVPMS needs to start.  See Setup in the README."
-                        if refused else "OpenVPMS did not open after the sign-in.") from None
-    if "status=error" in page.url:
-        raise ReadError("OpenVPMS refused the sign-in.  Check the secrets OPENVPMS_USER and OPENVPMS_PASSWORD.")
+    for _ in range(3):
+        page.goto(f"{base}/login", wait_until="networkidle")
+        page.fill('input[name="username"]', user)
+        page.fill('input[name="password"]', password)
+        page.evaluate("() => { window.beforeSignIn = true; }")
+        page.click('input[type="submit"]')
+        try:
+            page.wait_for_function("""() => location.search.includes('status=error') || /Logout/.test(document.body?.innerText || '')
+                || (!window.beforeSignIn && document.readyState === 'complete' && !!document.querySelector('input[name="password"]'))""",
+                                   timeout=STEP_SECONDS * 1000)
+        except Exception:
+            raise ReadError("The sign-in was accepted, but the account lacks a right OpenVPMS needs to start.  See Setup in the README."
+                            if refused else "OpenVPMS did not open after the sign-in.") from None
+        if "status=error" in page.url:
+            raise ReadError("OpenVPMS refused the sign-in.  Check the secrets OPENVPMS_USER and OPENVPMS_PASSWORD.")
+        if page.query_selector('input[name="password"]') is None:
+            return
+    raise ReadError("OpenVPMS accepted the sign-in but went back to its login page, three times.")
 
 
 def open_list(page) -> None:

@@ -245,9 +245,6 @@ def main() -> None:
     password = args.password if args.password is not None else os.environ.get("DASHBOARD_PASSWORD", "")
     if not password:
         fail("DASHBOARD_PASSWORD is not set (Settings > Secrets and variables > Actions).  Nothing is published without it.")
-    if len(password) < 14:
-        warn("DASHBOARD_PASSWORD is short.  Anyone can download the encrypted file and try passwords against it at "
-             "leisure; use four or five random words.")
 
     if args.rows:
         rows = load_rows(args.rows)

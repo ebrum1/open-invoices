@@ -7,6 +7,7 @@ import html
 import json
 import random
 import threading
+import time
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -26,10 +27,16 @@ document.addEventListener('change', (e) => { if (e.target.dataset.sel) act(e.tar
 
 
 class Clinic:
-    def __init__(self, rows, seed=1, change_after=None, no_rights=False, date_field=None):
+    def __init__(self, rows, seed=1, change_after=None, no_rights=False, date_field=None, bounces=0):
         self.rows, self.rng, self.change_after, self.no_rights = rows, random.Random(seed), change_after, no_rights
+        self.bounces = bounces                   # sign-ins that are accepted and then lost all the same
         self.date_field = date_field             # a From date that can be typed into: the "All" box is off
-        self.sessions, self.logouts, self.queries = {}, 0, 0
+        self.sessions, self.logouts, self.queries, self.count = {}, 0, 0, 0
+
+    def new_session(self, state):                # state None: a visitor who has not signed in
+        self.count += 1
+        self.sessions[str(self.count)] = state
+        return str(self.count)
 
     def listing(self, s):
         self.queries += 1
@@ -108,21 +115,33 @@ def serve(clinic):
             self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(data)))
             self.end_headers(); self.wfile.write(data)
 
-        def session(self):
+        def sid(self):
             c = self.headers.get("Cookie", "")
-            return clinic.sessions.get(c.split("sid=")[1].split(";")[0]) if "sid=" in c else None
+            return c.split("sid=")[1].split(";")[0] if "sid=" in c else None
+
+        def session(self):
+            return clinic.sessions.get(self.sid())
+
+        def stale(self):
+            self.send("", 302, [("Location", "/openvpms/login"), ("Set-Cookie", f"sid={clinic.new_session(None)}; Path=/")])
 
         def do_GET(self):
             path = urlsplit(self.path).path
             if path == "/openvpms/login":
-                self.send('<form id="loginForm" action="login" method="post"><input id="username" name="username" type="text"><input name="password" type="password"><input type="submit" value="OK"></form>')
+                sid = clinic.new_session(None)
+                self.send('<form id="loginForm" action="login" method="post"><input id="username" name="username" type="text"><input name="password" type="password"><input type="submit" value="OK"></form>'
+                          + "".join(f'<img src="/openvpms/images/border/{n}.png">' for n in range(9)), headers=[("Set-Cookie", f"sid={sid}; Path=/")])
+            elif path.startswith("/openvpms/images/border/"):
+                time.sleep(0.35)
+                if self.sid() not in clinic.sessions: return self.stale()
+                self.send("")
             elif path == "/openvpms/logout":
                 clinic.logouts += 1
                 clinic.sessions.clear()
                 self.send("", 302, [("Location", "/openvpms/login")])
             elif path.startswith("/openvpms/app"):
                 s = self.session()
-                if s is None: return self.send("", 302, [("Location", "/openvpms/login")])
+                if s is None: return self.stale()
                 if clinic.no_rights:             # the real one shows a blank page and refuses its first request
                     return self.send("<!DOCTYPE html><body>|||<script>fetch('/openvpms/app/1?serviceId=Echo.Synchronize&active=false', {method: 'POST', body: '{}'})</script>")
                 self.send(f'<!DOCTYPE html><title>OpenVPMS</title><form id="c_root" onsubmit="return false">{clinic.body(s)}</form>{CLIENT}')
@@ -134,8 +153,11 @@ def serve(clinic):
             if urlsplit(self.path).path == "/openvpms/login":
                 f = parse_qs(raw)
                 if f.get("username") == [USER] and f.get("password") == [PASSWORD]:
-                    sid = str(len(clinic.sessions) + 1)
-                    clinic.sessions[sid] = {"screen": "customers", "page": 1, "sort": "customer", "clicked": False, "location": 1}
+                    clinic.sessions.pop(self.sid(), None)
+                    sid = clinic.new_session({"screen": "customers", "page": 1, "sort": "customer", "clicked": False, "location": 1})
+                    if clinic.bounces:
+                        clinic.bounces -= 1
+                        clinic.sessions[sid] = None
                     return self.send("", 302, [("Location", "/openvpms/app/1"), ("Set-Cookie", f"sid={sid}; Path=/")])
                 return self.send("", 302, [("Location", "/openvpms/login?status=error")])
             if clinic.no_rights: return self.send("Forbidden", 403)
@@ -144,5 +166,6 @@ def serve(clinic):
             self.send(clinic.body(s))
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    server.handle_error = lambda *a: None        # a browser that stops loading is no error here
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://127.0.0.1:{server.server_port}/openvpms"

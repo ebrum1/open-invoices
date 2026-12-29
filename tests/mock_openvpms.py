@@ -26,8 +26,9 @@ document.addEventListener('change', (e) => { if (e.target.dataset.sel) act(e.tar
 
 
 class Clinic:
-    def __init__(self, rows, seed=1, change_after=None, no_rights=False):
+    def __init__(self, rows, seed=1, change_after=None, no_rights=False, date_field=None):
         self.rows, self.rng, self.change_after, self.no_rights = rows, random.Random(seed), change_after, no_rights
+        self.date_field = date_field             # a From date that can be typed into: the "All" box is off
         self.sessions, self.logouts, self.queries = {}, 0, 0
 
     def listing(self, s):
@@ -57,7 +58,7 @@ class Clinic:
                '<table><tbody><tr><td><span>Type</span></td><td><select id="c_97">', opt(["All", "Counter Sale", "Credit", "Invoice"], 0),
                '</select></td><td><span>Status</span></td><td><select id="c_99">', opt(["All", "Completed", "In Progress", "On Hold"], 0),
                '</select></td><td><span>All</span><div id="c_102"><img id="c_102_stateicon"></div></td>',
-               '<td><input id="c_105" type="text" value="Dec 30, 2026" readonly><select disabled id="c_106|month">', opt(["Jan", "Feb"], 1), '</select></td>',
+               f'<td><input id="c_105" type="text" value="{self.date_field or "30/12/2026"}"{"" if self.date_field else " readonly"}><select disabled id="c_106|month">', opt(["Jan", "Feb"], 1), '</select></td>',
                '<td><span>Location</span></td><td><select id="c_112" data-sel="location">', opt(["All", "Mock Hospital"], s["location"]), "</select></td></tr></tbody></table>"]
         if not rows:
             return "".join(out) + "<span>No results to display</span>"

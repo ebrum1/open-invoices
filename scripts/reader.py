@@ -47,8 +47,9 @@ STATE_JS = r"""
     page: pager ? pager.selectedIndex + 1 : 1,
     pages: pager ? pager.options.length : 1,
     filters: selects.filter((s) => s.options[0].text.trim() === "All" && s.selectedIndex !== 0).map((s) => s.id),
+    // The From and To dates can be typed into only while "All" is off.  Their format varies ("30/12/2026", "Dec 30, 2026").
     limitedDates: [...document.querySelectorAll('input[type="text"]')].filter((i) => shown(i) && !i.readOnly && !i.disabled
-      && /^[A-Z][a-z]{2} \d{1,2}, \d{4}$/.test(i.value)).length > 0,
+      && /\d.*\b\d{4}\b/.test(i.value)).length > 0,
     dateHead: dateHead ? (dateHead.querySelector("[id]") || dateHead).id : null,
     next: arrow("next"), first: arrow("first"),
     rows: list ? [...list.rows].slice(1).map((r) => [...r.cells].map((c) => clean(c.textContent))) : [],
@@ -191,7 +192,7 @@ def read_open_charges() -> list[dict]:
     with sync_playwright() as p:
         browser = p.chromium.launch(channel=os.environ.get("BROWSER_CHANNEL") or None, headless=True)
         try:
-            page = browser.new_context(viewport={"width": 1400, "height": 1000}, timezone_id="Asia/Dhaka").new_page()
+            page = browser.new_context(viewport={"width": 1400, "height": 1000}, locale="en-US", timezone_id="Asia/Dhaka").new_page()
             page.set_default_timeout(STEP_SECONDS * 1000)
             try:
                 sign_in(page, base, env["OPENVPMS_USER"], env["OPENVPMS_PASSWORD"])

@@ -42,6 +42,12 @@ class Reader(unittest.TestCase):
                 got = self.read(clinic)
                 self.assertEqual(Counter(map(key, got)), Counter(map(key, clinic.rows)), f"{n} rows, change at query {moment}")
 
+    def test_a_list_limited_to_some_dates_is_refused(self):
+        for text in ("30/12/2026", "Dec 30, 2026"):
+            with self.assertRaises(R.ReadError) as c:
+                self.read(M.Clinic(M.make_rows(5), date_field=text))
+            self.assertIn("filters", str(c.exception))
+
     def test_wrong_password_says_so_without_the_address(self):
         with self.assertRaises(R.ReadError) as c:
             self.read(M.Clinic([]), password="wrong")
